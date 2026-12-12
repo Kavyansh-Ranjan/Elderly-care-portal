@@ -1,7 +1,8 @@
 from fastapi import Depends, FastAPI, Request
 from sqlalchemy import text
 from app.deps import csrf, get_db
-from app.routers import admin, auth, care, pages, social
+from app.routers import admin, auth, care, emergency, pages, social
+from app.routers import health as checkups  # not named `health`: /health endpoint below uses that name
 
 app = FastAPI(title="Elderly Care & Assistance Portal", dependencies=[Depends(csrf)])
 
@@ -20,5 +21,5 @@ def health(db=Depends(get_db)):
     return {"status": "ok"}
 
 
-for m in (auth, care, social, admin, pages):
+for m in (auth, care, checkups, emergency, social, admin, pages):
     app.include_router(m.router)

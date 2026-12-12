@@ -6,6 +6,8 @@ from app.models import (Appointment, DailyCheckIn, ElderlyProfile, EmergencyCont
                         MedicineSchedule, Role)
 from app.schemas import (AppointmentIn, AppointmentPatch, CheckInIn, ContactIn, ContactPatch, MedicineIn,
                          MedicinePatch, ProfileIn, ReorderIn)
+import logging
+from app.reminders import email_family_not_well
 from app.services import approved_family_ids, notify, utcnow
 from app.utils import aware, local_today, out, patch
 
@@ -150,7 +152,7 @@ def del_appt(aid: int, user=EL, db=Depends(get_db)):
 
 # ---- emergency contacts
 def contact_out(c):
-    d = out(c, "id", "name", "phone", "priority")
+    d = out(c, "id", "name", "phone", "email", "priority")
     d["relationship"] = c.relationship_
     return d
 
@@ -164,7 +166,7 @@ def list_contacts(user=EL, db=Depends(get_db)):
 @router.post("/emergency-contacts", status_code=201)
 def add_contact(d: ContactIn, user=EL, db=Depends(get_db)):
     top = db.scalar(select(func.max(EmergencyContact.priority)).where(EmergencyContact.elderly_id == user.id))
-    c = EmergencyContact(elderly_id=user.id, name=d.name, relationship_=d.relationship, phone=d.phone,
+    c = EmergencyContact(elderly_id=user.id, name=d.name, relationship_=d.relationship, phone=d.phone, email=d.email,
                          priority=(top if top is not None else -1) + 1)
     db.add(c)
     db.commit()
@@ -213,6 +215,13 @@ def check_in(d: CheckInIn, user=EL, db=Depends(get_db)):
         for fid in approved_family_ids(db, user.id):
             notify(db, fid, "CHECK_IN", f"{user.name} reported not feeling well today.")
     db.commit()
+    if d.status == "NOT_WELL":
+        try:  # email is a bonus: it must never make the check-in itself fail
+            email_family_not_well(db, user, today, d.note)
+            db.commit()
+        except Exception:
+            db.rollback()
+            logging.getLogger("careconnect").exception("family email failed")
     return out(c, "day", "status", "note", "created_at")
 
 

@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 from zoneinfo import ZoneInfo
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 TIME = r"^([01]\d|2[0-3]):[0-5]\d$"
 PHONE = r"^[+0-9()\-\s]{5,20}$"
@@ -94,12 +94,14 @@ class ContactIn(B):
     name: str = Field(min_length=1, max_length=100)
     relationship: str | None = Field(None, max_length=60)
     phone: str = Field(pattern=PHONE)
+    email: EmailStr | None = None
 
 
 class ContactPatch(B):
     name: str | None = Field(None, min_length=1, max_length=100)
     relationship: str | None = Field(None, max_length=60)
     phone: str | None = Field(None, pattern=PHONE)
+    email: EmailStr | None = None
 
 
 class ReorderIn(B):
@@ -129,3 +131,49 @@ class VolProfileIn(B):
 
 class FlagIn(B):
     value: bool
+
+
+class CheckupIn(B):
+    title: str = Field(min_length=1, max_length=150)
+    provider: str | None = Field(None, max_length=150)
+    interval_months: int = Field(3, ge=1, le=24)
+    last_done: date | None = None
+    next_due: date | None = None  # default: last_done (or today) + interval
+    notes: str | None = Field(None, max_length=1000)
+
+
+class CheckupPatch(B):
+    title: str | None = Field(None, min_length=1, max_length=150)
+    provider: str | None = Field(None, max_length=150)
+    interval_months: int | None = Field(None, ge=1, le=24)
+    last_done: date | None = None
+    next_due: date | None = None
+    notes: str | None = Field(None, max_length=1000)
+    active: bool | None = None
+
+
+class CheckupDoneIn(B):
+    done_on: date | None = None
+    notes: str | None = Field(None, max_length=1000)
+
+
+class ReminderSettingsIn(B):
+    email_reminders: bool | None = None
+    family_email_updates: bool | None = None
+
+
+class SosIn(B):
+    message: str | None = Field(None, max_length=300)
+    latitude: float | None = Field(None, ge=-90, le=90)
+    longitude: float | None = Field(None, ge=-180, le=180)
+
+    @model_validator(mode="after")
+    def _both(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("latitude and longitude must be given together")
+        return self
+
+
+class LocationIn(B):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)

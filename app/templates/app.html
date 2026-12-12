@@ -5,6 +5,8 @@
 <section aria-labelledby="h1"><h2 id="h1">Daily check-in</h2><p id="ci">Loading…</p>
 <label for="note">Optional note</label><input id="note" maxlength="300">
 <p class="acts"><button data-s="WELL">✔ I am well today</button><button class="alt" data-s="NOT_WELL">⚠ I am not feeling well</button></p></section>
+<section aria-labelledby="hs"><h2 id="hs">Emergency help</h2><p>Press the red <strong>🚨 SOS</strong> button (bottom right of every page) to alert your family and emergency contacts. If you are in danger, also call <strong id="emn"></strong>.</p><ul class="l" id="sosl"></ul></section>
+<section aria-labelledby="hc"><h2 id="hc">Health checkups</h2><ul class="l" id="chks"></ul><p><a class="btn" href="/app/checkups">Manage checkups</a></p></section>
 <section aria-labelledby="h2"><h2 id="h2">My medicines</h2><ul class="l" id="meds"></ul></section>
 <section aria-labelledby="h3"><h2 id="h3">Upcoming appointments</h2><ul class="l" id="appts"></ul></section>
 <section aria-labelledby="h4"><h2 id="h4">Help requests</h2><ul class="l" id="reqs"></ul><p><a class="btn" href="/app/help">Ask for help</a></p></section>
@@ -20,6 +22,8 @@
 <section><h2>Volunteers</h2><ul class="l" id="vols"></ul></section>
 <section><h2>Help requests</h2><ul class="l" id="areqs"></ul></section>
 <section><h2>Accounts</h2><ul class="l" id="users"></ul></section>
+<section><h2>Emergency alerts</h2><ul class="l" id="aalerts"></ul></section>
+<section><h2>Recent emails</h2><ul class="l" id="emails"></ul></section>
 <section><h2>Audit log</h2><ul class="l" id="audit"></ul></section>
 {% elif page == 'profile' %}
 <form id="pf" class="card"><label for="n">Name</label><input id="n" required maxlength="100">
@@ -28,6 +32,10 @@
 {% if user.role == 'ELDERLY' %}<label for="dob">Date of birth</label><input id="dob" type="date">
 <label for="ad">Address</label><input id="ad" maxlength="300">
 <label for="ac">Accessibility needs</label><textarea id="ac" maxlength="1000"></textarea>{% endif %}
+{% if user.role == 'ELDERLY' %}<fieldset style="border:0;padding:0;margin:1rem 0 0"><legend><strong>Reminders</strong></legend>
+<label class="chk" for="er"><input type="checkbox" id="er"> Email me reminders every morning and evening</label>
+<label class="chk" for="fe"><input type="checkbox" id="fe"> Email my family if I feel unwell or have not checked in</label>
+<p><small>Reminders go to <span id="rem"></span>. Quarterly health checkups are managed on the Health checkups page.</small></p></fieldset>{% endif %}
 <p><button type="submit">Save</button></p></form>
 <section><h2>Close my account</h2><p>Your account will be deactivated and you will be logged out.</p><button class="danger" id="deact">Deactivate my account</button></section>
 {% elif page == 'notifications' %}
@@ -52,7 +60,19 @@
 {% elif page == 'contacts' %}
 <form id="f" class="card"><label for="nm">Name</label><input id="nm" required maxlength="100">
 <label for="rl">Relationship</label><input id="rl" maxlength="60"><label for="ph">Phone</label><input id="ph" type="tel" required>
+<label for="em">Email (optional – this person gets an email if you press SOS)</label><input id="em" type="email" maxlength="255">
 <p><button id="sub" type="submit">Add</button></p></form><ul class="l" id="list"></ul>
+{% elif page == 'checkups' %}
+<p>A full-body checkup is recommended regularly – every 3 months by default. You get reminders in the app and by email 14 days, 7 days and 1 day before it is due. Always follow your own doctor's advice about how often to go.</p>
+<form id="f" class="card"><label for="ti">Checkup</label><input id="ti" list="kinds" required maxlength="150" placeholder="Quarterly full-body checkup">
+<datalist id="kinds"><option value="Quarterly full-body checkup"><option value="Blood pressure and sugar check"><option value="Eye examination"><option value="Dental checkup"><option value="Hearing test"></datalist>
+<label for="iv">Repeats every</label><select id="iv"><option value="1">1 month</option><option value="3" selected>3 months (quarterly)</option><option value="6">6 months</option><option value="12">12 months</option></select>
+<label for="ld">Last done (optional)</label><input id="ld" type="date"><label for="nd">Next due (leave empty to calculate)</label><input id="nd" type="date">
+<label for="pr">Doctor / clinic</label><input id="pr" maxlength="150"><label for="no">Notes</label><input id="no" maxlength="1000">
+<p><button id="sub" type="submit">Add</button></p></form><ul class="l" id="list"></ul>
+{% elif page == 'alerts' %}
+<p>{% if user.role == 'ELDERLY' %}Every time you press SOS it is listed here. If you pressed it by mistake, choose "False alarm".{% elif user.role == 'FAMILY' %}Emergency alerts from the people you are connected to. Please call them straight away, then choose "I am responding".{% else %}All emergency alerts across the portal.{% endif %}</p>
+<ul class="l" id="list"></ul>
 {% elif page == 'help' %}
 <form id="f" class="card"><label for="ca">What do you need?</label><select id="ca">
 <option value="GROCERIES">Groceries</option><option value="TRANSPORT">Transport</option><option value="COMPANIONSHIP">Company / chat</option><option value="HOME_HELP">Help at home</option><option value="TECH_HELP">Phone / computer help</option><option value="OTHER">Other</option></select>
@@ -74,21 +94,33 @@ function crud(c){let eid=null;const f=$('#f');let items=[];
  run(refresh);return refresh}
 const reqRow=r=>`${badge(r.status)} <strong>${esc(r.category.replace('_',' '))}</strong> – ${esc(r.description||'')} <small>${fmt(r.requested_time)} ${esc(r.location||'')}</small>`;
 {% if page == 'dashboard' and user.role == 'ELDERLY' %}
-async function load(){const [ci,meds,ap,rq,ct]=await Promise.all([api('/check-ins/today'),api('/medicines'),api('/appointments?view=upcoming'),api('/volunteer-requests'),api('/emergency-contacts')]);
+async function load(){const [ci,meds,ap,rq,ct,ck,al]=await Promise.all([api('/check-ins/today'),api('/medicines'),api('/appointments?view=upcoming'),api('/volunteer-requests'),api('/emergency-contacts'),api('/checkups'),api('/emergency/alerts')]);
+ $('#emn').textContent=EMNUM;
+ $('#chks').innerHTML=none(ck.slice(0,3).map(c=>li(`<strong>${esc(c.title)}</strong><span>${badge(c.status)} ${esc(c.next_due)}</span>`)));
+ const live=al.filter(a=>['ACTIVE','ACKNOWLEDGED'].includes(a.status));
+ $('#sosl').innerHTML=live.length?live.map(a=>li(`<span class="alertbox" role="alert">${badge(a.status)} Alert sent ${fmt(a.created_at)}${a.acknowledged_by?' – '+esc(a.acknowledged_by)+' is responding':''}</span><span class="acts"><button data-a="resolve" data-id="${a.id}">I am safe</button><button class="alt" data-a="cancel" data-id="${a.id}">False alarm</button></span>`)).join(''):li('No active alert.');
  $('#ci').innerHTML=ci.status==='UNKNOWN'?'Not checked in yet today.':'Today: '+badge(ci.status);
  $('#meds').innerHTML=none(meds.map(m=>li(`<strong>${esc(m.name)}</strong><span>${m.schedules.map(s=>esc(s.time)).join(', ')}</span>`)));
  $('#appts').innerHTML=none(ap.slice(0,5).map(a=>li(`<strong>${esc(a.title)}</strong><span>${fmt(a.starts_at)}</span>`)));
  $('#reqs').innerHTML=none(rq.slice(0,5).map(r=>li(reqRow(r))));
  $('#contacts').innerHTML=none(ct.map(c=>li(`<span>${esc(c.name)} ${esc(c.relationship||'')}</span><a class="btn" href="tel:${esc(c.phone.replace(/[^+0-9]/g,''))}">📞 Call ${esc(c.phone)}</a>`)))}
 document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>run(async()=>{await api('/check-ins','POST',clean({status:b.dataset.s,note:$('#note').value}));show('Check-in saved.',true);await load()}));
+$('#sosl').onclick=e=>{const b=e.target.closest('button');if(b)run(async()=>{await api(`/emergency/alerts/${b.dataset.id}/${b.dataset.a}`,'POST');await load()})};
 run(load);
 {% elif page == 'dashboard' and user.role == 'FAMILY' %}
-run(async()=>{const p=await api('/family/elderly');$('#people').innerHTML=p.length?p.map(e=>`<section><h2>${esc(e.name)}</h2>
+const mapLink=a=>a.map_url?` <a href="${esc(a.map_url)}" target="_blank" rel="noopener">📍 Map</a>`:'';
+async function load(){const p=await api('/family/elderly');$('#people').innerHTML=p.length?p.map(e=>`<section><h2>${esc(e.name)}</h2>
+ ${e.alerts.map(a=>`<div class="alertbox" role="alert"><strong>🚨 Emergency alert</strong> ${badge(a.status)} <small>${fmt(a.created_at)}</small>${a.message?' – '+esc(a.message):''}${mapLink(a)}${a.address?'<br>Home: '+esc(a.address):''}<br>
+  <a class="btn" href="tel:${esc((a.elderly_phone||'').replace(/[^+0-9]/g,''))}">📞 Call ${esc(a.elderly_phone||'(no phone on file)')}</a>
+  ${a.status==='ACTIVE'?`<button data-a="acknowledge" data-id="${a.id}">I am responding</button>`:`<small>Responding: ${esc(a.acknowledged_by||'')}</small>`} <button class="alt" data-a="resolve" data-id="${a.id}">Mark resolved</button></div>`).join('')}
  <p>Check-in today: ${badge(e.check_in_status)} ${e.check_in_status==='UNKNOWN'?'<small>(not checked in – this does not mean an emergency)</small>':''}</p>
  <h3>Appointments</h3><ul class="l">${none(e.appointments.map(a=>li(esc(a.title)+' – '+fmt(a.starts_at))))}</ul>
+ <h3>Health checkups</h3><ul class="l">${none(e.checkups.map(c=>li(`<span>${esc(c.title)}</span><span>${badge(c.status)} ${esc(c.next_due)}</span>`)))}</ul>
  <h3>Medicines</h3><p>${esc(e.medicines.join(', ')||'None listed')}</p>
  <h3>Help requests</h3><ul class="l">${none(e.requests.map(r=>li(esc(r.category.replace('_',' '))+' '+badge(r.status))))}</ul>
- <h3>Emergency contacts</h3><ul class="l">${none(e.contacts.map(c=>li(esc(c.name)+' '+esc(c.phone))))}</ul></section>`).join(''):'<p>No approved connections yet.</p>'});
+ <h3>Emergency contacts</h3><ul class="l">${none(e.contacts.map(c=>li(esc(c.name)+' '+esc(c.phone))))}</ul></section>`).join(''):'<p>No approved connections yet.</p>'}
+$('#people').onclick=e=>{const b=e.target.closest('button[data-a]');if(b)run(async()=>{await api(`/emergency/alerts/${b.dataset.id}/${b.dataset.a}`,'POST');await load()})};
+run(load);
 {% elif page == 'dashboard' and user.role == 'VOLUNTEER' %}
 const A={accept:'Accept',start:'Start',complete:'Complete'};
 async function load(){const [p,rs]=await Promise.all([api('/volunteer/profile'),api('/volunteer-requests')]);
@@ -100,7 +132,9 @@ $('#vreqs').onclick=e=>{const b=e.target.closest('button');if(b)run(async()=>{aw
 $('#vf').onsubmit=e=>{e.preventDefault();run(async()=>{await api('/volunteer/profile','PUT',clean({availability:$('#av').value,service_area:$('#sa').value}));show('Saved.',true);await load()})};
 run(load);
 {% elif page == 'dashboard' %}
-async function load(){const [v,r,u,a]=await Promise.all([api('/admin/volunteers'),api('/admin/requests'),api('/admin/users'),api('/admin/audit')]);
+async function load(){const [v,r,u,a,al,em]=await Promise.all([api('/admin/volunteers'),api('/admin/requests'),api('/admin/users'),api('/admin/audit'),api('/emergency/alerts'),api('/admin/emails')]);
+ $('#aalerts').innerHTML=none(al.slice(0,15).map(x=>li(`<span>${badge(x.status)} <strong>${esc(x.elderly_name||'')}</strong> <small>${fmt(x.created_at)}</small></span>`)));
+ $('#emails').innerHTML=none(em.slice(0,15).map(x=>li(`<span>${badge(x.status==='FAILED'?'CANCELLED':'COMPLETED').replace(/CANCELLED|COMPLETED/,x.status)} ${esc(x.subject)} <small>to ${esc(x.to_email)} · ${fmt(x.created_at)}${x.error?' · '+esc(x.error):''}</small></span>`)));
  $('#vols').innerHTML=none(v.map(x=>li(`<span>${esc(x.name)} (${esc(x.email)}) ${badge(x.verified?'APPROVED':'PENDING')}</span><button data-k="vol" data-id="${x.id}" data-v="${!x.verified}">${x.verified?'Remove verification':'Verify'}</button>`)));
  $('#areqs').innerHTML=none(r.map(x=>li(`<span>${reqRow(x)} <small>${esc(x.elderly_name||'')}</small></span>${['OPEN','ACCEPTED','IN_PROGRESS'].includes(x.status)?`<button class="danger" data-k="req" data-id="${x.id}">Cancel</button>`:''}`)));
  $('#users').innerHTML=none(u.map(x=>li(`<span>${esc(x.name)} – ${x.role} – ${esc(x.email)} ${badge(x.is_active?'APPROVED':'REVOKED')}</span><button class="alt" data-k="usr" data-id="${x.id}" data-v="${!x.is_active}">${x.is_active?'Deactivate':'Activate'}</button>`)));
@@ -113,9 +147,11 @@ run(load);
 {% elif page == 'profile' %}
 try{$('#tzs').innerHTML=Intl.supportedValuesOf('timeZone').map(z=>`<option value="${z}">`).join('')}catch(e){}
 run(async()=>{const u=await api('/users/me');$('#n').value=u.name;$('#ph').value=u.phone||'';$('#tz').value=u.timezone;
-{% if user.role == 'ELDERLY' %}const p=await api('/elderly/profile');$('#dob').value=p.date_of_birth||'';$('#ad').value=p.address||'';$('#ac').value=p.accessibility_notes||'';{% endif %}});
+{% if user.role == 'ELDERLY' %}const p=await api('/elderly/profile');$('#dob').value=p.date_of_birth||'';$('#ad').value=p.address||'';$('#ac').value=p.accessibility_notes||'';
+const rs=await api('/reminder-settings');$('#er').checked=rs.email_reminders;$('#fe').checked=rs.family_email_updates;$('#rem').textContent=rs.email;{% endif %}});
 $('#pf').onsubmit=e=>{e.preventDefault();run(async()=>{await api('/users/me','PATCH',clean({name:$('#n').value,phone:$('#ph').value,timezone:$('#tz').value}));
-{% if user.role == 'ELDERLY' %}await api('/elderly/profile','PATCH',clean({date_of_birth:$('#dob').value,address:$('#ad').value,accessibility_notes:$('#ac').value}));{% endif %}show('Saved.',true)})};
+{% if user.role == 'ELDERLY' %}await api('/elderly/profile','PATCH',clean({date_of_birth:$('#dob').value,address:$('#ad').value,accessibility_notes:$('#ac').value}));
+await api('/reminder-settings','PUT',{email_reminders:$('#er').checked,family_email_updates:$('#fe').checked});{% endif %}show('Saved.',true)})};
 $('#deact').onclick=()=>{if(confirm('Deactivate your account?'))run(async()=>{await api('/users/me','DELETE');location='/login'})};
 {% elif page == 'notifications' %}
 async function load(){const n=await api('/notifications');$('#list').innerHTML=none(n.map(x=>li(`<span class="${x.read?'':'unread'}">${x.read?'':'● New: '}${esc(x.message)} <small>${fmt(x.created_at)}</small></span>${x.read?'':`<button class="alt" data-id="${x.id}">Mark as read</button>`}`)))}
@@ -140,11 +176,26 @@ crud({path:'/appointments',
  body:()=>clean({title:$('#ti').value,starts_at:$('#wh').value,provider:$('#pr').value,location:$('#lo').value,notes:$('#no').value})});
 {% elif page == 'contacts' %}
 crud({path:'/emergency-contacts',
- row:c=>`<strong>${esc(c.name)}</strong> ${esc(c.relationship||'')} <a href="tel:${esc(c.phone.replace(/[^+0-9]/g,''))}">📞 ${esc(c.phone)}</a>`,
+ row:c=>`<strong>${esc(c.name)}</strong> ${esc(c.relationship||'')} <a href="tel:${esc(c.phone.replace(/[^+0-9]/g,''))}">📞 ${esc(c.phone)}</a>${c.email?' <small>✉ '+esc(c.email)+'</small>':' <small>(no email – will not get SOS emails)</small>'}`,
  extra:(c,all)=>`<button class="alt" data-m="-1" data-id="${c.id}" aria-label="Move ${esc(c.name)} up">↑</button><button class="alt" data-m="1" data-id="${c.id}" aria-label="Move ${esc(c.name)} down">↓</button>`,
  click:async(b,all)=>{const ids=all.map(x=>x.id),i=ids.indexOf(+b.dataset.id),j=i+ +b.dataset.m;if(j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];await api('/emergency-contacts/reorder','POST',{ids})},
- fill:c=>{$('#nm').value=c.name;$('#rl').value=c.relationship||'';$('#ph').value=c.phone},
- body:()=>clean({name:$('#nm').value,relationship:$('#rl').value,phone:$('#ph').value})});
+ fill:c=>{$('#nm').value=c.name;$('#rl').value=c.relationship||'';$('#ph').value=c.phone;$('#em').value=c.email||''},
+ body:()=>clean({name:$('#nm').value,relationship:$('#rl').value,phone:$('#ph').value,email:$('#em').value})});
+{% elif page == 'checkups' %}
+crud({path:'/checkups',del:'Remove',
+ row:c=>`${badge(c.status)} <strong>${esc(c.title)}</strong> <small>due ${esc(c.next_due)} (${c.days_left<0?-c.days_left+' days overdue':c.days_left+' days left'}) · every ${c.interval_months} month(s)${c.last_done?' · last done '+esc(c.last_done):''} ${esc(c.provider||'')}</small>`,
+ extra:c=>`<button data-done="${c.id}" data-id="${c.id}">✔ Done today</button>`,
+ click:async b=>{if(b.dataset.done&&confirm('Mark this checkup as done today? The next one will be scheduled automatically.')){await api(`/checkups/${b.dataset.id}/done`,'POST',{});show('Saved. Next checkup scheduled.',true)}},
+ fill:c=>{$('#ti').value=c.title;$('#iv').value=String(c.interval_months);$('#ld').value=c.last_done||'';$('#nd').value=c.next_due;$('#pr').value=c.provider||'';$('#no').value=c.notes||''},
+ body:()=>clean({title:$('#ti').value,interval_months:+$('#iv').value,last_done:$('#ld').value,next_due:$('#nd').value,provider:$('#pr').value,notes:$('#no').value})});
+{% elif page == 'alerts' %}
+const ROLE={{ user.role|tojson }};
+const arow=a=>`${badge(a.status)} <strong>${esc(a.elderly_name||'My alert')}</strong> <small>${fmt(a.created_at)}</small>${a.message?'<br>'+esc(a.message):''}${a.acknowledged_by?'<br><small>Responding: '+esc(a.acknowledged_by)+'</small>':''}${a.elderly_phone?` <a href="tel:${esc(a.elderly_phone.replace(/[^+0-9]/g,''))}">📞 ${esc(a.elderly_phone)}</a>`:''}${a.map_url?` <a href="${esc(a.map_url)}" target="_blank" rel="noopener">📍 Map</a>`:''}`;
+const ACT=a=>{if(!['ACTIVE','ACKNOWLEDGED'].includes(a.status))return '';
+ if(ROLE==='ELDERLY')return `<button data-a="resolve" data-id="${a.id}">I am safe</button><button class="alt" data-a="cancel" data-id="${a.id}">False alarm</button>`;
+ if(ROLE==='FAMILY')return (a.status==='ACTIVE'?`<button data-a="acknowledge" data-id="${a.id}">I am responding</button>`:'')+`<button class="alt" data-a="resolve" data-id="${a.id}">Mark resolved</button>`;return ''};
+async function load(){const r=await api('/emergency/alerts');$('#list').innerHTML=none(r.map(a=>li(`<span>${arow(a)}</span><span class="acts">${ACT(a)}</span>`)))}
+$('#list').onclick=e=>{const b=e.target.closest('button');if(b)run(async()=>{await api(`/emergency/alerts/${b.dataset.id}/${b.dataset.a}`,'POST');await load()})};run(load);
 {% elif page == 'help' %}
 async function load(){const r=await api('/volunteer-requests');$('#list').innerHTML=none(r.map(x=>li(`<span>${reqRow(x)}${x.volunteer_name?' <small>Volunteer: '+esc(x.volunteer_name)+'</small>':''}</span>${['OPEN','ACCEPTED'].includes(x.status)?`<button class="danger" data-id="${x.id}">Cancel</button>`:''}`)))}
 $('#list').onclick=e=>{const b=e.target.closest('button');if(b&&confirm('Cancel this request?'))run(async()=>{await api(`/volunteer-requests/${b.dataset.id}/cancel`,'POST');await load()})};

@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy import select, update
-from app.models import (AuditEvent, FamilyConnection, Notification, User, VolunteerRequest)
+from app.mailer import send_email
+from app.models import (AuditEvent, EmailLog, FamilyConnection, Notification, ReminderSetting, User,
+                        VolunteerRequest)
 
 
 def utcnow():
@@ -61,3 +63,30 @@ def ser_request(db, r, viewer):
         d["elderly_phone"] = e.phone if e else None
         d["mine"] = mine
     return d
+
+
+def family_users(db, elderly_id):
+    """Active, approved family members of an elderly person."""
+    return list(db.scalars(select(User).join(FamilyConnection, FamilyConnection.family_id == User.id).where(
+        FamilyConnection.elderly_id == elderly_id, FamilyConnection.status == "APPROVED",
+        User.is_active.is_(True)).order_by(User.id)))
+
+
+def get_settings(db, uid) -> ReminderSetting:
+    """Reminder preferences; everything is ON until the person turns it off."""
+    s = db.scalar(select(ReminderSetting).where(ReminderSetting.user_id == uid))
+    return s or ReminderSetting(user_id=uid, email_reminders=True, family_email_updates=True)
+
+
+def send_once(db, user_id, to, subject, text, html, key) -> bool:
+    """Send an email at most once per dedupe key. FAILED attempts are retried on the next run.
+    Caller commits. Returns True if the message went out (or was logged in log-only mode)."""
+    row = db.scalar(select(EmailLog).where(EmailLog.dedupe_key == key))
+    if row and row.status != "FAILED":
+        return False
+    if not row:
+        row = EmailLog(user_id=user_id, to_email=to, subject=subject[:200], dedupe_key=key[:100])
+        db.add(row)
+    row.status, row.error = send_email(to, subject, text, html)
+    db.flush()
+    return row.status in ("SENT", "LOGGED")

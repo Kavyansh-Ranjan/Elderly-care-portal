@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from app.deps import get_db, require
-from app.models import AuditEvent, Role, User, VolunteerProfile, VolunteerRequest
+from app.models import AuditEvent, EmailLog, Role, User, VolunteerProfile, VolunteerRequest
 from app.schemas import FlagIn
 from app.services import audit, get_request, move, notify, ser_request
 from app.utils import out
@@ -68,3 +68,10 @@ def moderate_cancel(rid: int, user=ADM, db=Depends(get_db)):
 def audit_log(user=ADM, db=Depends(get_db)):
     return [out(a, "id", "actor_id", "action", "target", "created_at")
             for a in db.scalars(select(AuditEvent).order_by(AuditEvent.id.desc()).limit(100))]
+
+
+@router.get("/emails")
+def email_log(user=ADM, db=Depends(get_db)):
+    """Delivery log of reminder/alert emails (no message bodies are stored)."""
+    return [out(e, "id", "to_email", "subject", "status", "error", "created_at")
+            for e in db.scalars(select(EmailLog).order_by(EmailLog.id.desc()).limit(100))]

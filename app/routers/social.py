@@ -1,11 +1,12 @@
-import hmac
-import os
 from datetime import timedelta
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import func, or_, select
-from app.deps import current_user, get_db, require
-from app.models import (Appointment, DailyCheckIn, EmergencyContact, FamilyConnection, Medicine,
-                        MedicineSchedule, Notification, Role, User, VolunteerProfile, VolunteerRequest)
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import or_, select
+from app.alerts import LIVE, ser_alert
+from app.deps import cron_auth, current_user, get_db, require
+from app.models import (Appointment, DailyCheckIn, EmergencyAlert, EmergencyContact, FamilyConnection, HealthCheckup,
+                        Medicine, Notification, Role, User, VolunteerProfile, VolunteerRequest)
+from app.reminders import SLOTS, run_reminders
+from app.routers.health import chk_out
 from app.schemas import FamilyReqIn, HelpIn, VolProfileIn
 from app.services import (approved_family_ids, audit, get_request, move, notify, ser_request, utcnow)
 from app.utils import aware, local_today, out, patch
@@ -101,6 +102,10 @@ def family_view(user=FAM, db=Depends(get_db)):
                 EmergencyContact.elderly_id == e.id).order_by(EmergencyContact.priority))],
             "requests": [ser_request(db, r, user) for r in db.scalars(select(VolunteerRequest).where(
                 VolunteerRequest.elderly_id == e.id).order_by(VolunteerRequest.id.desc()).limit(5))],
+            "alerts": [ser_alert(db, a, user) for a in db.scalars(select(EmergencyAlert).where(
+                EmergencyAlert.elderly_id == e.id, EmergencyAlert.status.in_(LIVE)).order_by(EmergencyAlert.id.desc()))],
+            "checkups": [chk_out(c, local_today(e)) for c in db.scalars(select(HealthCheckup).where(
+                HealthCheckup.elderly_id == e.id, HealthCheckup.active.is_(True)).order_by(HealthCheckup.next_due).limit(3))],
         })
     return res
 
@@ -220,27 +225,10 @@ def read(nid: int, user=Depends(current_user), db=Depends(get_db)):
 
 
 # ---------------- reminders (Vercel Cron). Idempotent: dedupe keys make retries safe.
-@router.get("/internal/reminders")
-def reminders(request: Request, db=Depends(get_db)):
-    secret = os.getenv("CRON_SECRET")
-    if not secret:
-        raise HTTPException(503, "CRON_SECRET is not configured")
-    if not hmac.compare_digest(request.headers.get("authorization", ""), f"Bearer {secret}"):
-        raise HTTPException(401, "Unauthorized")
-    now, created = utcnow(), 0
-    for a in db.scalars(select(Appointment).where(Appointment.starts_at > now,
-                                                  Appointment.starts_at <= now + timedelta(hours=24))):
-        created += notify(db, a.elderly_id, "REMINDER", f"Reminder: appointment '{a.title}' is coming up.",
-                          f"appt:{a.id}:{val_day(a.starts_at)}")
-    today = now.date()
-    rows = db.execute(select(Medicine.elderly_id, func.count(MedicineSchedule.id))
-                      .join(MedicineSchedule, MedicineSchedule.medicine_id == Medicine.id)
-                      .where(Medicine.active.is_(True)).group_by(Medicine.elderly_id)).all()
-    for uid, n in rows:
-        created += notify(db, uid, "REMINDER", f"You have {n} medicine time(s) scheduled today.", f"meds:{uid}:{today}")
-    db.commit()
-    return {"created": created}
-
-
-def val_day(dt):
-    return dt.date().isoformat()
+@router.get("/internal/reminders", dependencies=[Depends(cron_auth)])
+def reminders(slot: str = "auto", db=Depends(get_db)):
+    """slot=morning|evening: email everyone now (fixed cron times). slot=auto: hourly cron, each person
+    gets mail in their own local morning/evening hour. slot=none: in-app notifications only."""
+    if slot not in SLOTS:
+        raise HTTPException(422, f"slot must be one of {', '.join(SLOTS)}")
+    return run_reminders(db, slot)

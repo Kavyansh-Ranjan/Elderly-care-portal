@@ -1,3 +1,5 @@
+import hmac
+import os
 from fastapi import Depends, HTTPException, Request
 from app.core.security import read_token
 from app.database.db import SessionLocal
@@ -37,3 +39,12 @@ def require(*roles: Role):
         return u
 
     return dep
+
+
+def cron_auth(request: Request):
+    """Scheduled endpoints (Vercel Cron sends `Authorization: Bearer $CRON_SECRET`)."""
+    secret = os.getenv("CRON_SECRET")
+    if not secret:
+        raise HTTPException(503, "CRON_SECRET is not configured")
+    if not hmac.compare_digest(request.headers.get("authorization", ""), f"Bearer {secret}"):
+        raise HTTPException(401, "Unauthorized")

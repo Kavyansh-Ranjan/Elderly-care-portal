@@ -2,20 +2,23 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
+from app.core.config import EMERGENCY_NUMBER
 from app.deps import optional_user
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
+templates.env.globals["EMERGENCY_NUMBER"] = EMERGENCY_NUMBER
 E, F, V, A = "ELDERLY", "FAMILY", "VOLUNTEER", "ADMIN"
 TITLES = {"dashboard": "Home", "profile": "My profile", "notifications": "Notifications", "family": "Family",
           "medicines": "Medicines", "appointments": "Appointments", "contacts": "Emergency contacts",
-          "help": "Help requests"}
-ROLES = {"family": {E, F}, "medicines": {E}, "appointments": {E}, "contacts": {E}, "help": {E}}
+          "help": "Help requests", "checkups": "Health checkups", "alerts": "Emergency alerts"}
+ROLES = {"family": {E, F}, "medicines": {E}, "appointments": {E}, "contacts": {E}, "help": {E}, "checkups": {E},
+         "alerts": {E, F, A}}
 NAV = {
-    E: ["dashboard", "medicines", "appointments", "contacts", "help", "family", "notifications", "profile"],
-    F: ["dashboard", "family", "notifications", "profile"],
+    E: ["dashboard", "medicines", "appointments", "checkups", "contacts", "alerts", "help", "family", "notifications", "profile"],
+    F: ["dashboard", "alerts", "family", "notifications", "profile"],
     V: ["dashboard", "notifications", "profile"],
-    A: ["dashboard", "notifications", "profile"],
+    A: ["dashboard", "alerts", "notifications", "profile"],
 }
 
 

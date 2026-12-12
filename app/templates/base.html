@@ -25,11 +25,16 @@ ul.l{list-style:none;padding:0;margin:0}ul.l li{padding:.6rem 0;border-bottom:1p
 .badge{border:2px solid currentColor;border-radius:1rem;padding:0 .6rem;font-weight:700;font-size:.95rem}
 #msg{min-height:1.5rem;font-weight:700;margin:.5rem 0}#msg.bad{color:var(--bad)}#msg.ok{color:var(--ok)}
 .unread{font-weight:700}
+input[type=checkbox]{width:auto;min-height:auto;transform:scale(1.6);margin:0 .9rem 0 .4rem}label.chk{display:flex;align-items:center;font-weight:600}
+.sos{position:fixed;right:1rem;bottom:1rem;z-index:20;min-height:4.25rem;min-width:4.25rem;font-size:1.5rem;font-weight:800;background:#b00020;color:#fff;border:3px solid #fff;box-shadow:0 2px 10px #000a}
+.sos:focus-visible{outline-color:#ffd000}
+body.has-sos{padding-bottom:6rem}
+.alertbox{border:3px solid var(--bad);border-radius:.75rem;padding:.75rem 1rem;margin:.75rem 0}
 footer{color:var(--mut);font-size:.95rem;border-top:1px solid var(--bd)}
 @media (max-width:40rem){body{font-size:1.05rem}}
 </style>
 </head>
-<body>
+<body{% if user and user.role == 'ELDERLY' %} class="has-sos"{% endif %}>
 <a class="skip" href="#main">Skip to main content</a>
 <header>
 {% if user %}<nav aria-label="Main">
@@ -42,13 +47,15 @@ footer{color:var(--mut);font-size:.95rem;border-top:1px solid var(--bd)}
 {% block content %}{% endblock %}
 </main>
 <footer>This is a care coordination and reminder tool. It is not a medical device and not an emergency service. In an emergency, call your local emergency number.</footer>
+{% if user and user.role == 'ELDERLY' %}<button class="sos" id="sos" type="button" aria-label="Emergency SOS. Alerts your family and emergency contacts">🚨 SOS</button>{% endif %}
 <script>
 const $=s=>document.querySelector(s);
 const TZ={{ (user.timezone if user else 'UTC')|tojson }};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=i=>i?new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short',timeZone:TZ}).format(new Date(i)):'';
 const toLocal=i=>new Date(i).toLocaleString('sv-SE',{timeZone:TZ}).replace(' ','T').slice(0,16);
-const ICON={WELL:'✔',NOT_WELL:'⚠',UNKNOWN:'?',OPEN:'○',ACCEPTED:'◔',IN_PROGRESS:'◑',COMPLETED:'✔',CANCELLED:'✖',PENDING:'◔',APPROVED:'✔',REJECTED:'✖',REVOKED:'✖'};
+const EMNUM={{ EMERGENCY_NUMBER|tojson }};
+const ICON={ACTIVE:'🚨',ACKNOWLEDGED:'◔',RESOLVED:'✔',OVERDUE:'⚠',DUE_SOON:'◔',UPCOMING:'○',WELL:'✔',NOT_WELL:'⚠',UNKNOWN:'?',OPEN:'○',ACCEPTED:'◔',IN_PROGRESS:'◑',COMPLETED:'✔',CANCELLED:'✖',PENDING:'◔',APPROVED:'✔',REJECTED:'✖',REVOKED:'✖'};
 const badge=s=>`<span class="badge">${ICON[s]||''} ${esc(String(s).replace('_',' '))}</span>`;
 function show(t,ok){const m=$('#msg');m.textContent=t;m.className=ok?'ok':'bad'}
 async function api(path,method='GET',body){
@@ -59,6 +66,14 @@ async function api(path,method='GET',body){
   return d}
 const clean=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v===''?null:v]));
 async function run(fn){try{show('');await fn()}catch(e){show(e.message)}}
+{% if user and user.role == 'ELDERLY' %}
+$('#sos').onclick=()=>{if(!confirm('Send an emergency alert to your family and emergency contacts now?'))return;
+ run(async()=>{const r=await api('/emergency/sos','POST',{});const n=r.notified,who=n.family+n.contact_emails;
+  show(who?`Emergency alert sent to ${n.family} family member(s) and ${n.contact_emails} contact email(s). If you are in danger, call ${EMNUM} now.`:`Your alert was saved, but nobody could be notified automatically. Please call ${EMNUM} now.`,!!who);
+  window.scrollTo(0,0);
+  /* location is sent AFTER the alert, so a slow GPS or a permission prompt can never delay help */
+  if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>api(`/emergency/alerts/${r.id}/location`,'POST',{latitude:p.coords.latitude,longitude:p.coords.longitude}).catch(()=>{}),()=>{},{timeout:10000,maximumAge:300000})})};
+{% endif %}
 $('#logout')&&($('#logout').onclick=()=>run(async()=>{await api('/auth/logout','POST');location='/login'}));
 </script>
 {% block script %}{% endblock %}

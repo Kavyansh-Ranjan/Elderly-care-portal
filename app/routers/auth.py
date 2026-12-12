@@ -4,10 +4,10 @@ from sqlalchemy import select
 from app.core.config import PRODUCTION, SESSION_HOURS
 from app.core.security import hash_pw, make_token, verify_pw
 from app.deps import current_user, get_db
-from app.models import ElderlyProfile, User, VolunteerProfile
+from app.models import ElderlyProfile, HealthCheckup, User, VolunteerProfile
 from app.schemas import LoginIn, RegisterIn, UserPatch
 from app.services import audit
-from app.utils import out, patch
+from app.utils import add_months, local_today, out, patch
 
 router = APIRouter(tags=["auth"])
 FIELDS = ("id", "name", "email", "phone", "role", "timezone")
@@ -31,6 +31,9 @@ def register(d: RegisterIn, db=Depends(get_db)):
     db.flush()
     if d.role == "ELDERLY":
         db.add(ElderlyProfile(user_id=u.id))
+        # Quarterly body checkup, on by default; the person can edit the date or interval any time.
+        db.add(HealthCheckup(elderly_id=u.id, title="Quarterly full-body checkup", interval_months=3,
+                             next_due=add_months(local_today(u), 3)))
     if d.role == "VOLUNTEER":
         db.add(VolunteerProfile(user_id=u.id))
     db.commit()

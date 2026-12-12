@@ -1,3 +1,6 @@
 {
-  "crons": [{ "path": "/internal/reminders", "schedule": "0 6 * * *" }]
+  "crons": [
+    { "path": "/internal/reminders?slot=morning", "schedule": "30 1 * * *" },
+    { "path": "/internal/reminders?slot=evening", "schedule": "30 13 * * *" }
+  ]
 }

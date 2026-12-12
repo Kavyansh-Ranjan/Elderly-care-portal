@@ -1,3 +1,4 @@
+import calendar
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
@@ -31,3 +32,18 @@ def patch(obj, data: dict, nonnull=()):
         if v is None and k in nonnull:
             raise HTTPException(422, f"{k} cannot be empty")
         setattr(obj, k, v)
+
+
+def as_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def to_local(dt: datetime, tz: str) -> datetime:
+    return as_utc(dt).astimezone(ZoneInfo(tz))
+
+
+def add_months(d: date, n: int) -> date:
+    """Calendar-month arithmetic; clamps the day (31 Jan + 1 month = 28/29 Feb)."""
+    y, m = divmod(d.year * 12 + d.month - 1 + n, 12)
+    m += 1
+    return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))

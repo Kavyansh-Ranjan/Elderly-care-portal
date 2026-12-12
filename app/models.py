@@ -1,6 +1,6 @@
 import enum
 from datetime import date, datetime, timezone
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database.db import Base
 
@@ -100,6 +100,7 @@ class EmergencyContact(Base):
     name: Mapped[str] = mapped_column(String(100))
     relationship_: Mapped[str | None] = mapped_column("relationship", String(60))
     phone: Mapped[str] = mapped_column(String(30))
+    email: Mapped[str | None] = mapped_column(String(255))  # optional: receives emergency-alert emails
     priority: Mapped[int] = mapped_column(Integer, default=0)
 
 
@@ -144,4 +145,55 @@ class AuditEvent(Base):
     actor_id: Mapped[int | None] = mapped_column(Integer)
     action: Mapped[str] = mapped_column(String(60))
     target: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class HealthCheckup(Base):
+    """Recurring body checkup (default: every 3 months). next_due moves forward when marked done."""
+    __tablename__ = "health_checkups"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    elderly_id: Mapped[int] = _fk("users.id")
+    title: Mapped[str] = mapped_column(String(150))
+    provider: Mapped[str | None] = mapped_column(String(150))
+    interval_months: Mapped[int] = mapped_column(Integer, default=3)
+    last_done: Mapped[date | None] = mapped_column(Date)
+    next_due: Mapped[date] = mapped_column(Date, index=True)
+    notes: Mapped[str | None] = mapped_column(Text)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ReminderSetting(Base):
+    __tablename__ = "reminder_settings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    email_reminders: Mapped[bool] = mapped_column(Boolean, default=True)       # morning + evening emails
+    family_email_updates: Mapped[bool] = mapped_column(Boolean, default=True)  # emails to family (not well / missed check-in)
+
+
+class EmergencyAlert(Base):
+    __tablename__ = "emergency_alerts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    elderly_id: Mapped[int] = _fk("users.id")
+    status: Mapped[str] = mapped_column(String(14), default="ACTIVE", index=True)  # ACTIVE/ACKNOWLEDGED/RESOLVED/CANCELLED
+    message: Mapped[str | None] = mapped_column(String(300))
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    address: Mapped[str | None] = mapped_column(String(300))  # snapshot of the profile address at alert time
+    acknowledged_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    escalated: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+
+
+class EmailLog(Base):
+    """Every email attempt. dedupe_key makes reminder/alert emails idempotent; FAILED rows are retried."""
+    __tablename__ = "email_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    to_email: Mapped[str] = mapped_column(String(255))
+    subject: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(10), default="PENDING")  # SENT / LOGGED / FAILED
+    error: Mapped[str | None] = mapped_column(String(200))
+    dedupe_key: Mapped[str] = mapped_column(String(100), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
