@@ -1,7 +1,7 @@
 # ElderEase – Elderly Care & Assistance Portal
 ### Final MVP (Minimum Viable Product)
 
-CareConnect is an elderly care and assistance portal designed to simplify daily care coordination and help elderly individuals independently manage their everyday needs. The platform provides a centralized interface for managing medicine schedules, appointments, daily well-being check-ins, emergency contacts, and assistance requests.
+ElderEase is an elderly care and assistance portal designed to simplify daily care coordination and help elderly individuals independently manage their everyday needs. The platform provides a centralized interface for managing medicine schedules, appointments, daily well-being check-ins, emergency contacts, and assistance requests.
 
 The Final MVP focuses on delivering a functional and accessible experience for the **Elderly Person role**, with an emphasis on simplicity, usability, security, and reliable information management.
 
@@ -100,7 +100,7 @@ The following synthetic credentials can be used to explore the application:
 
 ## Accessibility and User Experience
 
-CareConnect is designed with elderly users as its primary audience. Its interface emphasizes:
+ElderEase is designed with elderly users as its primary audience. Its interface emphasizes:
 
 - Large, readable text and clearly identifiable buttons.
 - High-contrast visual elements.
@@ -121,11 +121,11 @@ CareConnect is designed with elderly users as its primary audience. Its interfac
 
 ## Disclaimer
 
-CareConnect is a care coordination and reminder application. It is **not a medical device or an emergency-response service**. Daily well-being check-ins do not constitute medical assessments, and the application does not provide emergency dispatch or medical intervention.
+ElderEase is a care coordination and reminder application. It is **not a medical device or an emergency-response service**. Daily well-being check-ins do not constitute medical assessments, and the application does not provide emergency dispatch or medical intervention.
 
 ---
 
-**Project:** CareConnect – Elderly Care & Assistance Portal  
+**Project:** ElderEase – Elderly Care & Assistance Portal  
 **Release:** Final MVP  
 **Project Type:** Academic Community Project  
 **Primary User:** Elderly Person
