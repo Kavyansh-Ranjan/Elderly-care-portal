@@ -1,4 +1,4 @@
-# CareConnect – Elderly Care & Assistance Portal
+# ElderEase – Elderly Care & Assistance Portal
 ### Final MVP (Minimum Viable Product)
 
 CareConnect is an elderly care and assistance portal designed to simplify daily care coordination and help elderly individuals independently manage their everyday needs. The platform provides a centralized interface for managing medicine schedules, appointments, daily well-being check-ins, emergency contacts, and assistance requests.
